@@ -10,8 +10,10 @@
 # fault ("Fixing recursive fault but reboot is needed!") and a hang at
 # boot. The patch adds NULL hdev guards until this is fixed upstream.
 #
-# Checked against Linux 7.3: the kernel still dereferences hdev in this path,
-# so the out-of-tree module is still required.
+# Checked against Linux 7.3.6: the worker paths and bt_dev_* helpers now
+# tolerate a NULL hdev, but btintel_pcie_dump_debug_registers() still calls
+# hci_get_drvdata() unconditionally, so the out-of-tree module and the guard
+# on that function are still required.
 #
 # Instead of boot.kernelPatches (which forces a full kernel rebuild on
 # every kernel bump), build only the patched driver as an out-of-tree

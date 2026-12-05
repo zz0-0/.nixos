@@ -1,6 +1,6 @@
 --- a/drivers/bluetooth/btintel_pcie.c
 +++ b/drivers/bluetooth/btintel_pcie.c
-@@ -297,12 +297,22 @@
+@@ -287,12 +287,22 @@
  
  static inline void btintel_pcie_dump_debug_registers(struct hci_dev *hdev)
  {
@@ -24,14 +24,3 @@
  	skb = alloc_skb(1024, GFP_ATOMIC);
  	if (!skb)
  		return;
-@@ -959,6 +969,10 @@
- 
- static void btintel_pcie_msix_gp1_handler(struct btintel_pcie_data *data)
- {
-+	/* A GP1 interrupt can arrive before setup_hdev() published data->hdev */
-+	if (!data->hdev)
-+		return;
-+
- 	bt_dev_err(data->hdev, "Received gp1 mailbox interrupt");
- 	btintel_pcie_dump_debug_registers(data->hdev);
- }
