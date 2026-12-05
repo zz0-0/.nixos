@@ -43,11 +43,25 @@
       system = "x86_64-linux";
       stateVersion = "26.05";
 
+      # nixpkgs pins the WeChat 4.1.13.29 .deb to a Wayback snapshot that now
+      # redirects to the older 4.1.13.26 capture, so its fixed hash no longer
+      # matches. Pin that older capture (still served, and already in the local
+      # store) until nixpkgs updates the URL and hash.
+      wechatPin = _final: prev: {
+        wechat = prev.wechat.overrideAttrs (_: {
+          src = prev.fetchurl {
+            url = "https://web.archive.org/web/20261012092649id_/https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb";
+            hash = "sha256-oNuMru6NHmz+CqXOWHECcPjXSpD/SSD1Oj/CKqCVb+k=";
+          };
+        });
+      };
+
       pkgs = import nixpkgs {
         inherit system;
         config = {
           allowUnfree = true;
         };
+        overlays = [ wechatPin ];
       };
 
       # niri-unstable with tests disabled (failing tests on some systems with EGL display issues).
@@ -184,14 +198,20 @@
           }) (builtins.attrNames hosts)
         ))
         // {
-          lint = pkgs.runCommand "lint" {
-            nativeBuildInputs = [ pkgs.statix pkgs.deadnix ];
-          } ''
-            cd ${./.}
-            statix check --config statix.toml .
-            deadnix --fail .
-            touch $out
-          '';
+          lint =
+            pkgs.runCommand "lint"
+              {
+                nativeBuildInputs = [
+                  pkgs.statix
+                  pkgs.deadnix
+                ];
+              }
+              ''
+                cd ${./.}
+                statix check --config statix.toml .
+                deadnix --fail .
+                touch $out
+              '';
         };
 
       devShells.x86_64-linux.default = pkgs.mkShell {
