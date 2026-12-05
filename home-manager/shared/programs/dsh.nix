@@ -1,9 +1,12 @@
 { pkgs, ... }:
 
 let
-  # dsh generates a new launch token on every boot. The token only has to be
-  # opened once per browser; dsh then keeps a signed cookie across restarts.
-  # This helper finds the current boot's URL again if a browser loses it.
+  # dsh mints a fresh launch token for every process, so a URL from an older
+  # service invocation is useless. The token only has to be opened once per
+  # browser; dsh then keeps a signed cookie across restarts. This helper finds
+  # the current invocation's URL, waiting for startup to finish because dsh
+  # prints it only once the host is ready (the balance plugin can spend over a
+  # minute scanning sessions first).
   dsh-web-url = pkgs.writeShellApplication {
     name = "dsh-web-url";
     runtimeInputs = with pkgs; [
@@ -14,17 +17,28 @@ let
       xdg-utils
     ];
     text = ''
+      invocation="$(systemctl --user show -p InvocationID --value dsh-web 2>/dev/null || true)"
+      if [ -z "$invocation" ]; then
+        echo "dsh-web is not running." >&2
+        echo "Try: systemctl --user start dsh-web" >&2
+        exit 1
+      fi
+
       url=""
-      for _ in 1 2 3 4 5 6 7 8 9 10; do
-        url="$(journalctl --user -u dsh-web -b --no-pager -o cat 2>/dev/null \
-          | grep -o 'http://127\.0\.0\.1:3080/[^ ]*' \
+      for i in $(seq 1 240); do
+        url="$(journalctl --user -u dsh-web -b \
+          _SYSTEMD_INVOCATION_ID="$invocation" --no-pager -o cat 2>/dev/null \
+          | grep -oE 'http://[^ ]*:3080/[^ ]*' \
           | tail -n 1 || true)"
         [ -n "$url" ] && break
+        if [ "$i" -eq 10 ]; then
+          echo "dsh-web is still starting; waiting for its launch URL..." >&2
+        fi
         sleep 0.5
       done
 
       if [ -z "$url" ]; then
-        echo "dsh-web has not printed a launch URL this boot." >&2
+        echo "dsh-web has not printed a launch URL for invocation $invocation." >&2
         echo "Try: systemctl --user restart dsh-web" >&2
         exit 1
       fi
