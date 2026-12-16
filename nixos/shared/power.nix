@@ -100,7 +100,41 @@ let
     fi
     [ "$panel" = "${display.output}" ] \
       || echo "niri-display-power: panel is $panel, configured ${display.output}" >&2
-    ${config.programs.niri.package}/bin/niri msg output "$panel" mode "$MODE" >/dev/null 2>&1 || true
+
+    apply_mode() {
+      ${config.programs.niri.package}/bin/niri msg output "$panel" mode "$MODE" >/dev/null 2>&1 || true
+    }
+
+    current_mode() {
+      local line inside=0
+      while IFS= read -r line; do
+        if [[ "$line" == Output\ * ]]; then
+          if [[ "$line" == *"($panel)" ]]; then inside=1; else inside=0; fi
+        elif [[ "$inside" == 1 && "$line" == *"Current mode:"* ]]; then
+          printf '%s\n' "''${line#*Current mode: }"
+          break
+        fi
+      done < <(${config.programs.niri.package}/bin/niri msg outputs 2>/dev/null)
+    }
+
+    apply_mode
+
+    # DMS applies its own display profile about a second after it becomes
+    # active, and that profile can overwrite the AC/battery choice made here.
+    # The unit is ordered after dms.service; keep checking briefly so the
+    # power-state mode is what survives login.
+    want="''${MODE/@/ @ } Hz"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      current="$(current_mode)"
+      case "$current" in
+        "$want"*) ;;
+        *)
+          echo "niri-display-power: mode is $current, re-applying $MODE" >&2
+          apply_mode
+          ;;
+      esac
+      sleep 0.5
+    done
   '';
 
   # Runs as root from udev / at boot. Sets brightness and power profile, and
@@ -270,9 +304,13 @@ in
     # booting on battery used to leave the panel at the AC refresh rate.
     systemd.user.services.niri-display-power = {
       description = "Apply AC/battery niri display mode";
-      after = [ "niri.service" ];
+      after = [
+        "niri.service"
+        "dms.service"
+      ];
       wantedBy = [ "graphical-session.target" ];
       partOf = [ "graphical-session.target" ];
+      path = [ pkgs.coreutils ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = niriModeScript;

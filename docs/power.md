@@ -50,16 +50,26 @@ niri msg outputs | grep -E '^Output|Current mode'
 niri 的 pid，不能拼，只能扫 `$XDG_RUNTIME_DIR/niri.*.sock`——系统级服务看不到
 用户的会话环境，所以它自己扫。
 
-**DMS 也会应用显示器配置。** `~/.config/DankMaterialShell/monitors.json` 里
-存着输出配置（`mode` 含刷新率），`displayProfileAutoSelect = true` 时 shell
-启动会照着它重设一次，把刷新率拉回 165。这个开关现在是 `false`，刷新率因此
-只由这套服务决定。若哪天 shell 升级后重置了配置，先看这个键：
+**DMS 也会应用显示器配置。** `~/.config/dms/settings.json`（旧名
+`~/.config/DankMaterialShell` 是指向它的符号链接）里的
+`displayProfileAutoSelect` 打开时，shell 启动会照着 `monitors.json` 重设输出
+（`mode` 含刷新率），把电池上的 60 Hz 拉回 165。2026-12-16 复核时这个开关是
+`true`：13:04:09 `niri-display-power` 先设了 60 Hz，DMS 13:04:15 应用自己的
+profile 又改回 165 Hz。开机时 DMS 晚于 `niri-display-power` 跑，只有下一次
+插拔电源的 udev 事件才会把它纠正回来。
+
+所以它必须保持关闭。用 DMS 自己的 IPC 看和改，别直接手改运行中的 JSON
+（shell 会把内存里的设置写回去）：
 
 ```bash
-python3 -c 'import json,pathlib;print(json.loads((pathlib.Path.home()/".config/DankMaterialShell/settings.json").read_text()).get("displayProfileAutoSelect"))'
+dms ipc call outputs status      # 期望 auto: off
+dms ipc call outputs toggleAuto  # 在 on/off 之间切换
 ```
 
-即使它又被打开，下一次插拔电源也会把模式纠正回来——udev 事件是最后说话的人。
+`niri-display-power` 用户服务现在排在 `dms.service` 之后，并在应用后 5 秒内
+轮询 niri 的当前模式，发现被 DMS 改回就重新应用——这是防线，不是可以打开这个
+开关的理由。DMS 的 `lowerDisplayRefreshRateOnBattery` 也保持默认 `false`，
+否则它会在插拔电源时和这套服务抢刷新率。
 
 ## 实测
 
