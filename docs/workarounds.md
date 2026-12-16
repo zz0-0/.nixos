@@ -4,14 +4,6 @@
 
 每条都写“什么时候可以删”。条件满足就删，不要留——留下的补丁会变成没人敢动的考古现场。
 
-## NVIDIA RTD3（zz2）
-
-**现象**：Linux 7.3 上内核线程以空的 nullfs root 启动，驱动对 `/sys/bus/pci/devices/<id>/config` 的 `filp_open()` 失败，运行时 D3 被禁用，RTX 5060 一直停在 D0。
-
-**做法**：`nixos/hosts/zz2/patches/nvidia-rtd3-7.3.patch` 应用到 NVIDIA open module，把查找包进 `scoped_with_init_fs()`。
-
-**移除条件**：上游驱动修好后，用不带补丁的构建，确认 `/proc/driver/nvidia/gpus/*/power` 显示 `Enabled (fine-grained)`，且空闲时 `runtime_status` 为 `suspended`。
-
 ## nvidia_uvm 延后加载（zz2）
 
 **现象**：对 open 模块，nixpkgs 把 `nvidia_uvm` 直接塞进 `boot.kernelModules`（softdep 那条路对它无效）。`systemd-modules-load` 因此卡约 3 秒，而它是串行启动链的头：modules-load → firewall → NetworkManager → multi-user，占用户空间启动时间的三分之一。

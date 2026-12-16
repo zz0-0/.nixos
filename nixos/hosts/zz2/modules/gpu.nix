@@ -4,21 +4,6 @@
   ...
 }:
 
-let
-  nvidiaPackages = config.boot.kernelPackages.nvidiaPackages.latest;
-
-  # NVIDIA 615 runs probe in an nv-probe kthread. On Linux 7.3, kthreads
-  # start with an empty nullfs root, so the driver's filp_open() on
-  # /sys/bus/pci/devices/<id>/config fails and it disables runtime D3
-  # ("Runtime D3 status: Not supported"). This is the CachyOS fix that
-  # wraps the lookup in scoped_with_init_fs(); it makes RTD3 report
-  # "Enabled (fine-grained)" again on 7.3. Remove once NVIDIA ships it.
-  nvidiaPatched = nvidiaPackages // {
-    open = nvidiaPackages.open.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ../patches/nvidia-rtd3-7.3.patch ];
-    });
-  };
-in
 {
   # NOTE: Do NOT set __NV_PRIME_RENDER_OFFLOAD or __GLX_VENDOR_LIBRARY_NAME
   # globally — that forces EVERY app (compositor, terminal, browser) onto
@@ -64,10 +49,20 @@ in
   # Setting this does not start Xorg; niri still uses xwayland-satellite.
   services.xserver.videoDrivers = [ "nvidia" ];
 
+  # NVIDIA 615 ran probe in an nv-probe kthread, and on Linux 7.3 kthreads
+  # start with an empty nullfs root. The driver used to open
+  # /sys/bus/pci/devices/<id>/config during probe to enable runtime D3, so
+  # that open failed and RTD3 came up "Not supported"; a local patch wrapped
+  # the lookup in scoped_with_init_fs() to work around it. 620.85.02 removed
+  # the sysfs config-file path: nv_dynamic_power_available() now only checks
+  # pm_runtime support and nv_indicate_idle() calls pm_runtime_put()
+  # directly, so probe no longer opens any sysfs file and the patch has no
+  # code left to change. Verify RTD3 after switching (docs/gpu-power.md
+  # lists the commands); if it regresses, adapt the fix to the new path.
   hardware.nvidia = {
     # RTX 5060 (Blackwell) requires open kernel modules
     open = true;
-    package = nvidiaPatched;
+    package = config.boot.kernelPackages.nvidiaPackages.latest;
     nvidiaSettings = true;
     modesetting.enable = true;
     prime = {
@@ -132,17 +127,16 @@ in
   ];
 
   # ── Runtime D3 is decided once per boot ────────────────────────────────
-  # The patched probe (nvidia-rtd3-7.3.patch) runs in an nv-probe kthread.
-  # When its filp_open() loses the root-fs race the driver reports
-  # "Runtime D3 status: Not supported" and disables RTD3 for the *whole
-  # boot*: the dGPU then sits in D0 at 0 % utilisation drawing ~13 W.
-  # Nothing in top, powertop or nvidia-smi shows it — the boot looks and
-  # behaves completely normal at ~25 W on battery.
+  # When the driver refuses RTD3, it does so for the *whole boot*: the dGPU
+  # then sits in D0 at 0 % utilisation drawing ~13 W. Nothing in top,
+  # powertop or nvidia-smi shows it — the boot looks and behaves completely
+  # normal at ~25 W on battery.
   #
-  # So verify it once at boot, while nothing holds the module yet, and
-  # re-probe when it came up wrong. The failure is per-probe, so a second
-  # probe almost always wins. If all three lose, the unit fails loudly in
-  # `systemctl --failed` instead of hiding 13 W for three hours.
+  # So verify it once at boot, while nothing holds the module yet. The old
+  # filp_open()-in-kthread failure was per-probe, so the unit still reloads
+  # the module and retries; that is harmless if the cause is something else.
+  # If all three lose, the unit fails loudly in `systemctl --failed` instead
+  # of hiding 13 W for three hours.
   systemd.services.nvidia-rtd3-check = {
     description = "Verify NVIDIA runtime D3 is enabled, re-probe if not";
     wantedBy = [ "multi-user.target" ];

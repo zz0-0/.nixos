@@ -19,10 +19,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    creamlinux-installer = {
-      url = "github:Novattz/creamlinux-installer";
-      flake = false;
-    };
+    # creamlinux-installer = {
+    #   url = "github:Novattz/creamlinux-installer";
+    #   flake = false;
+    # };
 
     sops-nix = {
       url = "github:Mic92/sops-nix";
@@ -94,13 +94,13 @@
 
       # CreamLinux (DLC manager for Steam). WEBKIT_DISABLE_DMABUF_RENDERER is
       # required on NVIDIA systems per the upstream README.
-      creamlinux = (import inputs.creamlinux-installer { inherit pkgs; }).overrideAttrs (old: {
-        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.makeWrapper ];
-        postFixup = (old.postFixup or "") + ''
-          wrapProgram $out/bin/creamlinux \
-            --set WEBKIT_DISABLE_DMABUF_RENDERER 1
-        '';
-      });
+      # creamlinux = (import inputs.creamlinux-installer { inherit pkgs; }).overrideAttrs (old: {
+      #   nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.makeWrapper ];
+      #   postFixup = (old.postFixup or "") + ''
+      #     wrapProgram $out/bin/creamlinux \
+      #       --set WEBKIT_DISABLE_DMABUF_RENDERER 1
+      #   '';
+      # });
 
       specialArgs = {
         inherit
@@ -109,7 +109,7 @@
           system
           niriPkg
           dmsPkg
-          creamlinux
+          # creamlinux
           ;
         inherit (inputs) niri dankMaterialShell;
       };

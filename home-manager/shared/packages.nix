@@ -1,6 +1,6 @@
 {
   pkgs,
-  creamlinux,
+  # creamlinux,
   ...
 }:
 
@@ -40,14 +40,14 @@
     libreoffice-stable
 
     # 3D
-    blender
+    # blender
 
     # Download Managers
     gopeed
 
     # Gaming
-    heroic
-    creamlinux
+    # heroic
+    # creamlinux
 
     # Wayland & DMS Utilities
     dux-search
@@ -60,6 +60,7 @@
     pulseaudio
 
     # AI
+    codex
     deepseek-harness
   ];
 }

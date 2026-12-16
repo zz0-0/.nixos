@@ -17,7 +17,7 @@
     ./performance.nix
     ./power.nix
     ./programs/evolution.nix
-    ./programs/steam.nix
+    # ./programs/steam.nix
     ./security.nix
     ./sops.nix
     ./users.nix
