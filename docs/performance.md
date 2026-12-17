@@ -84,7 +84,7 @@ sysctl vm.swappiness vm.dirty_bytes net.ipv4.tcp_congestion_control
 怀疑某个应用时，改一项跑一次 60 秒就有数，不用靠"好像省了点"。
 
 **刷新率**：3.94 W 的差额。这条链曾经整条没生效过，原因和验证方式在
-[docs/power.md](power.md)——输出名、`NIRI_SOCKET`、DMS 的显示器配置三处都能让它静默失效。
+[docs/power.md](power.md)。登录界面和桌面共用内屏配置，DMS 的显示器自动选择应保持关闭。
 
 **硬件视频解码**：缺 `intel-media-driver` 时 libva 找不到 iHD 驱动，所有视频在 CPU 上软解，看片时多 5–10 W。Brave 本身早就带着 `--enable-features=AcceleratedVideoDecodeLinuxGL` 并且把 GPU 进程绑在显示用的那块 GPU 上，缺的只是驱动。验证：
 

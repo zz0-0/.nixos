@@ -20,13 +20,14 @@
 
 **移除条件**：systemd-boot 不再从 NVRAM 读取该值（或改为声明式管理）。验证：`od -An -tx1 -v /sys/firmware/efi/efivars/LoaderConfigTimeout-*` 在切换后不再出现。
 
-## niri-display-power 用户服务
+## niri 登录时切换刷新率
 
-**现象**：开机即电池时，udev 事件早于合成器，刷新率切换没有生效。
+**现象**　接电登录时 niri 先选 60 Hz，DMS 出现后再切到 165 Hz，屏幕会闪一下。
 
-**做法**：udev 规则只触发 `power-state-change.service`；刷新率由用户服务 `niri-display-power` 在 niri 启动后应用。
+**做法**　登录界面和桌面的 niri 共用 `/run/niri-panel.kdl`，启动时就选择合适的模式。
+插拔电源时由 `power-state-change.service` 更新链接。验证步骤见 [电源设置](power.md)。
 
-**移除条件**：合成器自己能可靠处理交流/电池切换，或 udev 能保证在合成器之后触发。验证：电池开机，检查当前模式是 `60.001` 而不是 `165`。
+**移除条件**　合成器能按电源状态直接选择首次显示模式，并跟随插拔电源切换。
 
 ## 内置键盘偶发失灵（zz2）
 

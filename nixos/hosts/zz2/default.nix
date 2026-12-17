@@ -19,16 +19,11 @@
     ../../shared
   ];
 
-  # zz2 panel: 3200x2000, 165 Hz on AC / 60 Hz on battery.
-  # Keeping these values host-local avoids applying zz2's panel settings to zz.
-  #
-  # `output` is only a hint. The Intel and NVIDIA GPUs take turns owning
-  # eDP-1/eDP-2 depending on probe order — it was eDP-2 before the 7.3.1 ->
-  # 7.3.4 update and eDP-1 after — so nixos/shared/power.nix resolves the
-  # panel from `niri msg outputs` and falls back to the first eDP-*/LVDS*
-  # connector it finds. A hardcoded name would work until the next reboot.
+  # Niri reports the same panel ID on both eDP-1 and eDP-2. VRR also keeps
+  # Intel PSR from delaying the first movement after idle.
   laptop.display = {
-    output = "eDP-1";
+    output = "BOE NS160MZ0-M00 0x00000075";
+    variableRefreshRate = true;
     backlight = "intel_backlight";
     brightnessAC = 496;
     brightnessBattery = 150;

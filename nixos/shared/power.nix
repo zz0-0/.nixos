@@ -21,12 +21,31 @@ let
     in
     if value == null then "" else toString value;
 
-  modeFor =
-    online:
-    let
-      value = if online == "0" then display.modeBattery else display.modeAC;
-    in
-    if value == null then "" else value;
+  # Both niri instances read the same mode before their first frame. Niri
+  # watches the resolved paths of includes, so changing the link on a power
+  # event also updates a running session without a login-time modeset.
+  managePanel = display.modeAC != null || display.modeBattery != null;
+  panelPath = "/run/niri-panel.kdl";
+  panelInclude = ''include optional=true "${panelPath}"'';
+  panelConfig =
+    mode:
+    pkgs.writeText "niri-panel.kdl" (
+      lib.optionalString (mode != null) ''
+        output ${builtins.toJSON display.output} {
+            mode ${builtins.toJSON mode}
+            ${lib.optionalString display.variableRefreshRate "variable-refresh-rate"}
+        }
+      ''
+    );
+
+  selectPanel = lib.optionalString managePanel ''
+    if [ -f "${adapter}" ] && [ "$(cat "${adapter}")" = "0" ]; then
+      panel=${panelConfig display.modeBattery}
+    else
+      panel=${panelConfig display.modeAC}
+    fi
+    ${pkgs.coreutils}/bin/ln -sfnT "$panel" ${panelPath} || echo "Cannot set niri panel mode" >&2
+  '';
 
   # Toggle WiFi power saving with AC state. The interface is optional so
   # hosts without a configured wireless device keep the old behaviour.
@@ -40,119 +59,21 @@ let
         fi
       '';
 
-  # Connector numbering is not stable on this machine: the Intel and NVIDIA
-  # GPUs swap the eDP-1/eDP-2 names depending on probe order, and it flipped
-  # after the 7.3.1 -> 7.3.4 update. A hardcoded name therefore works until the
-  # next reboot. The configured name stays as a hint; the panel is whichever
-  # internal connector niri actually reports.
-  panelResolver = ''
-    niri_panel_output() {
-      local outputs="$1"
-      if [[ "$outputs" == *"(${display.output})"* ]]; then
-        printf '%s' "${display.output}"
-        return 0
-      fi
-      if [[ "$outputs" =~ \(((eDP|LVDS)-?[0-9]+)\) ]]; then
-        printf '%s' "''${BASH_REMATCH[1]}"
-        return 0
-      fi
-      return 1
-    }
-  '';
-
-  # Runs as the logged-in user, after niri has created its socket.
-  niriModeScript = pkgs.writeShellScript "niri-display-power" ''
-    set -eu
-
-    ADAPTER="${adapter}"
-    MODE_BAT="${modeFor "0"}"
-    MODE_AC="${modeFor "1"}"
-
-    [ -f "$ADAPTER" ] || exit 0
-    if [ "$(cat "$ADAPTER")" = "0" ]; then
-      MODE="$MODE_BAT"
-    else
-      MODE="$MODE_AC"
-    fi
-    [ -n "$MODE" ] || exit 0
-
-    # `niri msg` needs NIRI_SOCKET; WAYLAND_DISPLAY alone is not enough (it
-    # answers "NIRI_SOCKET is not set, are you running this within niri?").
-    # The socket name carries niri's pid, so find it rather than guess.
-    if [ -z "''${NIRI_SOCKET:-}" ]; then
-      for sock in "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/niri.*.sock; do
-        [ -S "$sock" ] || continue
-        export NIRI_SOCKET="$sock"
-        break
-      done
-    fi
-
-    # `niri msg output <name> mode ...` exits 0 even when no such output is
-    # connected — it just queues the change for later. A wrong name would
-    # therefore never fail and never take effect, so resolve the panel from
-    # what niri reports and fail loudly when there is none.
-    ${panelResolver}
-    outputs="$(${config.programs.niri.package}/bin/niri msg outputs 2>&1 || true)"
-    if ! panel="$(niri_panel_output "$outputs")"; then
-      echo "niri-display-power: no internal panel in niri outputs:" >&2
-      printf '%s\n' "$outputs" >&2
-      exit 1
-    fi
-    [ "$panel" = "${display.output}" ] \
-      || echo "niri-display-power: panel is $panel, configured ${display.output}" >&2
-
-    apply_mode() {
-      ${config.programs.niri.package}/bin/niri msg output "$panel" mode "$MODE" >/dev/null 2>&1 || true
-    }
-
-    current_mode() {
-      local line inside=0
-      while IFS= read -r line; do
-        if [[ "$line" == Output\ * ]]; then
-          if [[ "$line" == *"($panel)" ]]; then inside=1; else inside=0; fi
-        elif [[ "$inside" == 1 && "$line" == *"Current mode:"* ]]; then
-          printf '%s\n' "''${line#*Current mode: }"
-          break
-        fi
-      done < <(${config.programs.niri.package}/bin/niri msg outputs 2>/dev/null)
-    }
-
-    apply_mode
-
-    # DMS applies its own display profile about a second after it becomes
-    # active, and that profile can overwrite the AC/battery choice made here.
-    # The unit is ordered after dms.service; keep checking briefly so the
-    # power-state mode is what survives login.
-    want="''${MODE/@/ @ } Hz"
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-      current="$(current_mode)"
-      case "$current" in
-        "$want"*) ;;
-        *)
-          echo "niri-display-power: mode is $current, re-applying $MODE" >&2
-          apply_mode
-          ;;
-      esac
-      sleep 0.5
-    done
-  '';
-
-  # Runs as root from udev / at boot. Sets brightness and power profile, and
-  # tries the niri mode change if a user session is already up.
+  # Runs as root at boot and on power supply changes.
   powerStateScript = pkgs.writeShellScript "power-state-change" ''
     set -eu
+
+    ${selectPanel}
 
     ADAPTER="${adapter}"
     BACKLIGHT="${backlight}"
 
     if [ -f "$ADAPTER" ] && [ "$(cat "$ADAPTER")" = "0" ]; then
       BRIGHTNESS="${brightnessFor "0"}"
-      MODE="${modeFor "0"}"
       PROFILE="power-saver"
       WIFI_POWER="on"
     else
       BRIGHTNESS="${brightnessFor "1"}"
-      MODE="${modeFor "1"}"
       PROFILE="performance"
       WIFI_POWER="off"
     fi
@@ -164,29 +85,6 @@ let
     ${pkgs.power-profiles-daemon}/bin/powerprofilesctl set "$PROFILE" 2>/dev/null || true
 
     ${wifiPowerScript}
-
-    # If niri is already running, apply the refresh-rate change immediately.
-    # This is the path that actually runs when the charger is plugged or
-    # unplugged mid-session; the user service below only covers login.
-    #
-    # The IPC socket name carries niri's pid and NIRI_SOCKET is mandatory, so
-    # find the socket instead of assuming the session environment is visible
-    # from a system service (it is not).
-    RUNTIME_DIR="/run/user/$(id -u ${username})"
-    ${panelResolver}
-    if [ -n "$MODE" ] && [ -d "$RUNTIME_DIR" ]; then
-      for sock in "$RUNTIME_DIR"/niri.*.sock; do
-        [ -S "$sock" ] || continue
-        export NIRI_SOCKET="$sock"
-        outputs="$(${config.programs.niri.package}/bin/niri msg outputs 2>&1 || true)"
-        if panel="$(niri_panel_output "$outputs")"; then
-          ${config.programs.niri.package}/bin/niri msg output "$panel" mode "$MODE" >/dev/null 2>&1 || true
-          break
-        fi
-        # No panel in this output list: the compositor is still coming up.
-        # Try the next socket instead of giving up.
-      done
-    fi
   '';
 in
 {
@@ -209,12 +107,12 @@ in
           output = lib.mkOption {
             type = lib.types.str;
             default = "eDP-1";
-            description = ''
-              niri output name for the internal panel. Only a hint: the
-              connector numbering swaps between eDP-1 and eDP-2 across boots,
-              so the scripts fall back to the first eDP-*/LVDS* output niri
-              reports when this name is not present.
-            '';
+            description = "Niri connector or stable make, model and serial string for the internal panel.";
+          };
+          variableRefreshRate = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = "Enable VRR for the managed panel in both the greeter and the desktop.";
           };
           backlight = lib.mkOption {
             type = lib.types.str;
@@ -299,23 +197,16 @@ in
       };
     };
 
-    # Apply the display mode after niri starts. This is the missing half of
-    # the old udev rule: at boot the udev event fires before niri exists, so
-    # booting on battery used to leave the panel at the AC refresh rate.
-    systemd.user.services.niri-display-power = {
-      description = "Apply AC/battery niri display mode";
-      after = [
-        "niri.service"
-        "dms.service"
-      ];
-      wantedBy = [ "graphical-session.target" ];
-      partOf = [ "graphical-session.target" ];
-      path = [ pkgs.coreutils ];
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = niriModeScript;
-      };
-    };
+    # greetd can start before power-state-change has run. Seed the link here
+    # too, without making the greeter wait for power-profiles-daemon.
+    systemd.services.greetd.preStart = lib.mkIf managePanel (lib.mkBefore selectPanel);
+    services.displayManager.dux-greeter.compositor.customConfig = lib.mkIf managePanel panelInclude;
+
+    # Niri uses the first matching output block. Put the panel before the
+    # DMS-generated outputs while leaving external monitors under DMS control.
+    home-manager.users.${username}.xdg.configFile.niri-config-dms.text = lib.mkIf managePanel (
+      lib.mkBefore panelInclude
+    );
 
     # ── Brightness fixup ───────────────────────────────────────────────────
     # systemd-backlight restores the last brightness at boot, which can

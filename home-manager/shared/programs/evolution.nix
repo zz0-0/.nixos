@@ -38,7 +38,10 @@ in
   systemd.user.services.evolution = {
     Unit = {
       Description = "Evolution Mail and Calendar";
-      After = [ "graphical-session-pre.target" ];
+      After = [
+        "graphical-session.target"
+        "dms.service"
+      ];
       PartOf = [ "graphical-session.target" ];
       # Mail/calendar sync is a background app; on battery it can wait until
       # the charger is back. Same trade as teams-for-linux: the condition also

@@ -4,22 +4,6 @@
   imports = [ ../../shared/niri.nix ];
 
   config = {
-    # The panel connector name flips between eDP-1 (Intel) and eDP-2 (NVIDIA)
-    # depending on probe order (see nixos/shared/power.nix), so set VRR on both
-    # names; niri caches the block for the output that is not present.
-    #
-    # VRR is not only smoother when frames arrive late: on Intel, VRR and PSR
-    # are mutually exclusive, so enabling it also takes PSR out of the picture —
-    # that is the "first movement after idle feels late" latency this fixed.
-    programs.niri.settings.outputs = {
-      "eDP-1" = {
-        variable-refresh-rate = true;
-      };
-      "eDP-2" = {
-        variable-refresh-rate = true;
-      };
-    };
-
     systemd.user.services.niri = {
       Unit = {
         Description = "A scrollable-tiling Wayland compositor";

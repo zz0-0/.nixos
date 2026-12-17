@@ -9,7 +9,8 @@ opts in by setting values. zz2 sets its 3200x2000 panel values in
 
 ```nix
 laptop.display = {
-  output = "eDP-1";          # 只是提示，见下面「输出名会变」
+  output = "BOE NS160MZ0-M00 0x00000075";
+  variableRefreshRate = true;
   backlight = "intel_backlight";
   brightnessAC = 496;
   brightnessBattery = 150;
@@ -21,55 +22,46 @@ laptop.display = {
 `laptop.wifi.interface` opts into the same service toggling WiFi power saving
 (off on AC, on on battery). zz2 sets it to `wlp0s20f3`.
 
-The udev rule triggers `power-state-change.service`; the service sets
-brightness, the power profile and WiFi power saving, and applies the refresh
-rate itself when a session is already up. The user service
-(`niri-display-power`) does the same at login, when niri exists but the udev
-event that fired during boot did not.
+## 登录前选定刷新率
 
-## 三个会让它静默失效的陷阱
+`greetd` 启动前会读取 `/sys/class/power_supply/ADP1/online`，把
+`/run/niri-panel.kdl` 链接到对应的 Nix 配置。登录界面和桌面的 niri 都优先
+加载这个文件。接电时两者都从 165 Hz 开始，用电池时都从 60.001 Hz 开始。
+登录后无需再切换一次刷新率。
 
-**输出名会变，所以不能写死。** 这台机器上 Intel 和 NVIDIA 两块 GPU 会轮流占用
-`eDP-1` / `eDP-2` 这两个名字，取决于 probe 顺序——7.3.1 时面板是 `eDP-2`，
-升到 7.3.4 之后变成 `eDP-1`，NVIDIA 那张卡的编号同时从 `eDP-1` 换到 `eDP-2`。
-写死名字的策略是"撑到下次重启"。
-
-所以 `laptop.display.output` 只是**提示**：两个脚本都先看配置的名字在不在
-niri 的输出列表里，不在就退回第一个 `eDP-*` / `LVDS*` 连接器。真名随时可查：
+插拔电源时，udev 触发 `power-state-change.service` 更新同一个链接，并设置
+亮度、电源配置和 WiFi 省电。niri 会监视 include 指向的文件，链接目标变化时
+自动重新加载。检查当前选择和实际模式可以用下面两条命令。
 
 ```bash
+cat /run/niri-panel.kdl
 niri msg outputs | grep -E '^Output|Current mode'
 ```
 
-而且 `niri msg output <错名字> mode ...` **返回 0**，只是把变更排队等那个连接器
-出现——这也是为什么它曾经静默失效了很久。现在找不到面板会写进 journal 并
-`exit 1`，不再假装成功。
+**内屏按硬件标识匹配。** Intel 和 NVIDIA 的探测顺序会改变接口名。zz2 的内屏
+在 `eDP-1` 和 `eDP-2` 上都报告 `BOE NS160MZ0-M00 0x00000075`。换屏后需要
+用 `niri msg outputs` 复核 `laptop.display.output`。niri 采用第一个匹配的
+output 块，所以内屏配置必须排在 `dms/outputs.kdl` 前面，外屏仍由 DMS 管理。
 
-**`niri msg` 需要 `NIRI_SOCKET`。** 只设 `WAYLAND_DISPLAY` 会得到
-`NIRI_SOCKET is not set, are you running this within niri?`。socket 名字里带
-niri 的 pid，不能拼，只能扫 `$XDG_RUNTIME_DIR/niri.*.sock`——系统级服务看不到
-用户的会话环境，所以它自己扫。
-
-**DMS 也会应用显示器配置。** `~/.config/dms/settings.json`（旧名
-`~/.config/DankMaterialShell` 是指向它的符号链接）里的
-`displayProfileAutoSelect` 打开时，shell 启动会照着 `monitors.json` 重设输出
-（`mode` 含刷新率），把电池上的 60 Hz 拉回 165。2026-12-16 复核时这个开关是
-`true`：13:04:09 `niri-display-power` 先设了 60 Hz，DMS 13:04:15 应用自己的
-profile 又改回 165 Hz。开机时 DMS 晚于 `niri-display-power` 跑，只有下一次
-插拔电源的 udev 事件才会把它纠正回来。
-
-所以它必须保持关闭。用 DMS 自己的 IPC 看和改，别直接手改运行中的 JSON
-（shell 会把内存里的设置写回去）：
+**DMS 的自动显示器配置保持关闭。** `displayProfileAutoSelect` 会在 shell
+启动时应用自己的配置，可能把电池上的 60 Hz 改回 165 Hz。
+`lowerDisplayRefreshRateOnBattery` 也保持默认 `false`。用 IPC 检查运行中的
+DMS，避免直接修改它会写回的 JSON 文件。
 
 ```bash
 dms ipc call outputs status      # 期望 auto: off
-dms ipc call outputs toggleAuto  # 在 on/off 之间切换
+dms ipc call outputs toggleAuto  # 仅在显示 on 时执行
 ```
 
-`niri-display-power` 用户服务现在排在 `dms.service` 之后，并在应用后 5 秒内
-轮询 niri 的当前模式，发现被 DMS 改回就重新应用——这是防线，不是可以打开这个
-开关的理由。DMS 的 `lowerDisplayRefreshRateOnBattery` 也保持默认 `false`，
-否则它会在插拔电源时和这套服务抢刷新率。
+**排查登录时的闪屏或状态栏缺失。** 旧的 `niri-display-power.service` 曾让
+systemd 因启动顺序成环而丢弃 DMS 的启动任务。修正顺序后仍有一次从 60 Hz
+切到 165 Hz 的闪屏，因此现在移除了该服务。Teams 和 Evolution 也等 DMS 就绪
+后才启动。检查时留意 `ordering cycle`，即使验证命令返回 0 也要看输出。
+
+```bash
+systemd-analyze --user verify niri.service
+journalctl -b -o short-monotonic --grep='picking mode|Dux Modular Shell|ordering cycle'
+```
 
 ## 实测
 
