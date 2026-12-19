@@ -4,6 +4,11 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    ai-bootstrap = {
+      url = "path:/home/zz/Project/ai-bootstrap";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     home-manager = {
       url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -111,6 +116,7 @@
           dmsPkg
           # creamlinux
           ;
+        aiBootstrap = inputs.ai-bootstrap;
         inherit (inputs) niri dankMaterialShell;
       };
 

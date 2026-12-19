@@ -1,10 +1,20 @@
-{ pkgs, ... }:
+{ pkgs, aiBootstrap, ... }:
 
 {
   imports = [
     ../../shared/host.nix
     ./niri.nix
+
+    aiBootstrap.homeManagerModules.aiSystem
   ];
+
+  services.aiSystem = {
+    enable = true;
+    artifactPath = "/home/zz/Project/ai-bootstrap/artifacts/ai-system";
+    environment = {
+      DATABASE_URL = "postgresql:///ai_system?host=/run/postgresql";
+    };
+  };
 
   # User lingering starts default.target at boot, before graphical login.
   # Codex manages the background server and its pairing socket after start exits.

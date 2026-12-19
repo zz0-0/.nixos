@@ -43,7 +43,8 @@
     # blender
 
     # Download Managers
-    gopeed
+    # gopeed
+    rayburst
 
     # Gaming
     # heroic
