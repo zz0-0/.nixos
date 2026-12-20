@@ -7,6 +7,7 @@
 
     aiBootstrap.homeManagerModules.aiSystem
     aiBootstrap.homeManagerModules.aiControlledDsh
+    aiBootstrap.homeManagerModules.aiSystemBackup
   ];
 
   services.aiSystem = {
@@ -22,6 +23,14 @@
     launchScript = "/home/zz/Project/ai-system/dsh-profile/launch.sh";
     hostTokenFile = "/home/zz/.config/ai-system/dsh-host-token";
     dshBin = "/etc/profiles/per-user/zz/bin/dsh";
+  };
+
+  services.aiSystemBackup = {
+    enable = true;
+    package = aiBootstrap.packages.x86_64-linux.ai-bootstrap;
+    environment.DATABASE_URL = "postgresql:///ai_system?host=/run/postgresql";
+    outputDirectory = "/home/zz/.local/state/ai-system/backups";
+    keep = 7;
   };
 
   # User lingering starts default.target at boot, before graphical login.
