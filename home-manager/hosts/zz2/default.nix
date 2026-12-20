@@ -6,6 +6,7 @@
     ./niri.nix
 
     aiBootstrap.homeManagerModules.aiSystem
+    aiBootstrap.homeManagerModules.aiControlledDsh
   ];
 
   services.aiSystem = {
@@ -14,6 +15,13 @@
     environment = {
       DATABASE_URL = "postgresql:///ai_system?host=/run/postgresql";
     };
+  };
+
+  services.aiControlledDsh = {
+    enable = true;
+    launchScript = "/home/zz/Project/ai-system/dsh-profile/launch.sh";
+    hostTokenFile = "/home/zz/.config/ai-system/dsh-host-token";
+    dshBin = "/etc/profiles/per-user/zz/bin/dsh";
   };
 
   # User lingering starts default.target at boot, before graphical login.
