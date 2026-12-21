@@ -16,6 +16,8 @@
     artifactPath = "/home/zz/Project/ai-bootstrap/artifacts/ai-system";
     environment = {
       DATABASE_URL = "postgresql:///ai_system?host=/run/postgresql";
+      AI_SYSTEM_WEB_CONTROL_ADDR = "127.0.0.1:3082";
+      AI_SYSTEM_WEB_ORIGIN = "http://127.0.0.1:3080";
     };
   };
 
