@@ -10,8 +10,8 @@
 
     # Palette mirrors ~/.config/wezterm/colors/dank-theme.toml (the current
     # DMS-generated scheme) so switching terminals keeps the same colors.
-    # DMS dynamic theming is off, so this is a static copy rather than an
-    # import of a generated theme file.
+    # This is intentionally a static Nix copy, not an import of the DMS
+    # generated theme file; changing the DMS theme does not recolor Alacritty.
     settings = {
       font = {
         size = 12.0;

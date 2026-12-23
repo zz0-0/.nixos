@@ -11,6 +11,8 @@
       After = [
         "graphical-session.target"
         "dms.service"
+        # Noctalia shell, kept commented while using Dux Shell:
+        # "noctalia.service"
       ];
       PartOf = [ "graphical-session.target" ];
       # An Electron app that lives in the tray does not need to start while the

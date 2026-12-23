@@ -20,7 +20,8 @@
 
     enableSystemMonitoring = true;
     enableVPN = true;
-    enableDynamicTheming = false;
+    # Installs matugen, required by DMS's Theme color/settings features.
+    enableDynamicTheming = true;
     enableAudioWavelength = true;
     enableCalendarEvents = true;
   };

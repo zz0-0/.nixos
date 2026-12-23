@@ -1,0 +1,234 @@
+diff -ruN orig/core/cmd/dms-greeter/greeter_status.go mod/core/cmd/dms-greeter/greeter_status.go
+--- orig/core/cmd/dms-greeter/greeter_status.go	2026-11-09 04:45:31.000000000 +1300
++++ mod/core/cmd/dms-greeter/greeter_status.go	2026-12-23 15:04:43.020116274 +1300
+@@ -35,6 +35,8 @@
+ 		return "sway"
+ 	case strings.Contains(command, "--command aqueous"):
+ 		return "aqueous"
++	case strings.Contains(command, "--command umbriel"):
++		return "umbriel"
+ 	}
+ 	return ""
+ }
+diff -ruN orig/core/internal/greeter/assets/apparmor/usr.bin.dms-greeter mod/core/internal/greeter/assets/apparmor/usr.bin.dms-greeter
+--- orig/core/internal/greeter/assets/apparmor/usr.bin.dms-greeter	2026-11-09 04:45:31.000000000 +1300
++++ mod/core/internal/greeter/assets/apparmor/usr.bin.dms-greeter	2026-12-23 15:04:43.020208064 +1300
+@@ -61,6 +61,7 @@
+   /usr/bin/miracle-wm  Ux,
+   /usr/bin/mango       Ux,
+   /usr/bin/aqueous     Ux,
++  /usr/bin/umbriel     Ux,
+ 
+   # Quickshell — run unconfined (has its own compositor profile on some distros)
+   /usr/bin/qs          Ux,
+diff -ruN orig/core/internal/greeter/installer.go mod/core/internal/greeter/installer.go
+--- orig/core/internal/greeter/installer.go	2026-11-09 04:45:31.000000000 +1300
++++ mod/core/internal/greeter/installer.go	2026-12-23 15:04:43.020303658 +1300
+@@ -792,7 +792,7 @@
+ 	return err == nil && info.IsDir()
+ }
+ 
+-var detectableCompositors = []string{"niri", "Hyprland", "mango", "aqueous"}
++var detectableCompositors = []string{"niri", "Hyprland", "mango", "aqueous", "umbriel"}
+ 
+ func DetectCompositors() []string {
+ 	return detectCompositors(utils.CommandExists)
+diff -ruN orig/core/internal/launcher/compositor.go mod/core/internal/launcher/compositor.go
+--- orig/core/internal/launcher/compositor.go	2026-11-09 04:45:31.000000000 +1300
++++ mod/core/internal/launcher/compositor.go	2026-12-23 15:04:43.033071942 +1300
+@@ -60,8 +60,10 @@
+ 		return buildMangoPlan(configPath, qsCmd)
+ 	case "aqueous":
+ 		return buildAqueousPlan(configPath, qsCmd)
++	case "umbriel":
++		return buildUmbrielPlan(configPath, qsCmd)
+ 	default:
+-		return launchPlan{}, fmt.Errorf("unsupported compositor: %s\nSupported compositors: niri, hyprland, sway, scroll, miracle, mango, labwc, aqueous", compositor)
++		return launchPlan{}, fmt.Errorf("unsupported compositor: %s\nSupported compositors: niri, hyprland, sway, scroll, miracle, mango, labwc, aqueous, umbriel", compositor)
+ 	}
+ }
+ 
+@@ -96,6 +98,79 @@
+ 	return launchPlan{logTag: "niri", argv: []string{"niri", "-c", tempConfig}}, nil
+ }
+ 
++func buildUmbrielPlan(configPath, qsCmd string) (launchPlan, error) {
++	if err := requireCommand("umbriel"); err != nil {
++		return launchPlan{}, err
++	}
++
++	launch := fmt.Sprintf("%s; umbriel msg session-quit skip-confirmation", qsCmd)
++	general := fmt.Sprintf("[general]\nautostart = [%s]\nshow_cheatsheet = false\n", umbrielString(launch))
++
++	var files []string
++	if configPath != "" {
++		if _, err := os.ReadFile(configPath); err != nil {
++			return launchPlan{}, err
++		}
++		abs, err := filepath.Abs(configPath)
++		if err != nil {
++			return launchPlan{}, err
++		}
++		files = append(files, abs)
++	}
++
++	// Dux Greeter copies the session's Umbriel output/layout/cursor fragments
++	// into its private HOME. Include them so the login screen uses the same
++	// display scale and compositor settings as the session.
++	for _, name := range []string{"layout.toml", "cursor.toml", "output.toml"} {
++		path := filepath.Join(os.Getenv("HOME"), name)
++		if _, err := os.Stat(path); err == nil {
++			files = append(files, path)
++		}
++	}
++
++	configText := general
++	if len(files) > 0 {
++		quoted := make([]string, len(files))
++		for i, file := range files {
++			quoted[i] = umbrielString(file)
++		}
++		configText = fmt.Sprintf("[include]\nfiles = [%s]\n\n%s", strings.Join(quoted, ", "), general)
++	}
++
++	tempConfig, err := writeTempConfig(configText, ".toml")
++	if err != nil {
++		return launchPlan{}, err
++	}
++	return launchPlan{logTag: "umbriel", argv: []string{"umbriel", "-c", tempConfig}}, nil
++}
++
++func umbrielString(s string) string {
++	var b strings.Builder
++	b.WriteByte('"')
++	for _, r := range s {
++		switch r {
++		case '\\':
++			b.WriteString(`\\`)
++		case '"':
++			b.WriteString(`\"`)
++		case '\n':
++			b.WriteString(`\n`)
++		case '\r':
++			b.WriteString(`\r`)
++		case '\t':
++			b.WriteString(`\t`)
++		default:
++			if r < 0x20 || r == 0x7f {
++				fmt.Fprintf(&b, `\u%04X`, r)
++			} else {
++				b.WriteRune(r)
++			}
++		}
++	}
++	b.WriteByte('"')
++	return b.String()
++}
++
+ func buildHyprlandPlan(configPath, qsCmd string) (launchPlan, error) {
+ 	startHyprland := commandExists("start-hyprland")
+ 	if !startHyprland && !commandExists("Hyprland") {
+diff -ruN orig/core/internal/launcher/umbriel_test.go mod/core/internal/launcher/umbriel_test.go
+--- orig/core/internal/launcher/umbriel_test.go	1970-01-01 12:00:00.000000000 +1200
++++ mod/core/internal/launcher/umbriel_test.go	2026-12-23 15:04:43.033149739 +1300
+@@ -0,0 +1,100 @@
++package launcher
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++func TestUmbrielPlan(t *testing.T) {
++	dir := t.TempDir()
++	t.Setenv("PATH", dir)
++	t.Setenv("HOME", t.TempDir())
++	if err := os.WriteFile(filepath.Join(dir, "umbriel"), []byte("#!/bin/sh\n"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	plan, err := buildPlan("umbriel", "", "qs -p /greeter")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(plan.argv) != 3 || plan.argv[0] != "umbriel" || plan.argv[1] != "-c" {
++		t.Fatalf("argv = %q", plan.argv)
++	}
++	config, err := os.ReadFile(plan.argv[2])
++	if err != nil {
++		t.Fatal(err)
++	}
++	text := string(config)
++	for _, want := range []string{
++		"autostart =",
++		"qs -p /greeter; umbriel msg session-quit skip-confirmation",
++		"show_cheatsheet = false",
++	} {
++		if !strings.Contains(text, want) {
++			t.Fatalf("config missing %q:\n%s", want, text)
++		}
++	}
++}
++
++func TestUmbrielCustomConfig(t *testing.T) {
++	dir := t.TempDir()
++	t.Setenv("PATH", dir)
++	t.Setenv("HOME", t.TempDir())
++	if err := os.WriteFile(filepath.Join(dir, "umbriel"), []byte("#!/bin/sh\n"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	t.Chdir(dir)
++	const name = "greeter's config.toml"
++	const content = "[input.keyboard]\nlayout = \"de\"\n"
++	if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	plan, err := buildPlan("umbriel", name, "qs -p /greeter")
++	if err != nil {
++		t.Fatal(err)
++	}
++	config, err := os.ReadFile(plan.argv[2])
++	if err != nil {
++		t.Fatal(err)
++	}
++	abs, err := filepath.Abs(name)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if text := string(config); !strings.Contains(text, "files = [\""+abs+"\"]") {
++		t.Fatalf("config missing include:\n%s", text)
++	}
++	if got, err := os.ReadFile(name); err != nil || string(got) != content {
++		t.Fatalf("custom config changed: %q, %v", got, err)
++	}
++}
++
++func TestUmbrielIncludesGreeterFragments(t *testing.T) {
++	dir := t.TempDir()
++	t.Setenv("PATH", dir)
++	t.Setenv("HOME", dir)
++	if err := os.WriteFile(filepath.Join(dir, "umbriel"), []byte("#!/bin/sh\n"), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(dir, "output.toml"), []byte("[output.eDP-1]\nscale = 1.75\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	plan, err := buildPlan("umbriel", "", "qs -p /greeter")
++	if err != nil {
++		t.Fatal(err)
++	}
++	config, err := os.ReadFile(plan.argv[2])
++	if err != nil {
++		t.Fatal(err)
++	}
++	text := string(config)
++	for _, want := range []string{
++		"files = [\"" + filepath.Join(dir, "output.toml") + "\"]",
++		"autostart =",
++	} {
++		if !strings.Contains(text, want) {
++			t.Fatalf("config missing %q:\n%s", want, text)
++		}
++	}
++}

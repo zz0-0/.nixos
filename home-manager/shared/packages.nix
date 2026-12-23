@@ -25,7 +25,9 @@
     wechat
 
     # File Managers & Utilities
-    nautilus
+    # Old file manager, kept commented for rollback:
+    # nautilus
+    luciole
     file-roller
     gnome-disk-utility
     evince

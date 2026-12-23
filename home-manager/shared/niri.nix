@@ -58,7 +58,8 @@
           { proportion = 0.5; }
           { proportion = 0.66667; }
         ];
-        layout.focus-ring.enable = true;
+        # Disabled to match the earlier preference for no ring around windows.
+        layout.focus-ring.enable = false;
         layout.focus-ring.width = 4;
         layout.focus-ring.active.color = "#7fc8ff";
         layout.focus-ring.inactive.color = "#505050";
@@ -74,10 +75,9 @@
           }
         ];
 
-        # Animations are a continuous redraw on a 3200x2000 panel: every frame
-        # the compositor draws is work the iGPU has to schedule, and on battery
-        # that is measurable. Off unless there is a reason to want them back.
-        animations.enable = false;
+        # Keep compositor animations enabled (the earlier Niri config had them
+        # off for iGPU/battery, but they were explicitly requested back on).
+        animations.enable = true;
 
         window-rules = [
           {

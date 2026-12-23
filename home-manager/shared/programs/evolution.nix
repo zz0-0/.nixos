@@ -41,6 +41,8 @@ in
       After = [
         "graphical-session.target"
         "dms.service"
+        # Noctalia shell, kept commented while using Dux Shell:
+        # "noctalia.service"
       ];
       PartOf = [ "graphical-session.target" ];
       # Mail/calendar sync is a background app; on battery it can wait until
