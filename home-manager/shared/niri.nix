@@ -124,7 +124,7 @@
 
           # Applications
           "Mod+Return" = {
-            action.spawn = "wezterm";
+            action.spawn = "alacritty";
             hotkey-overlay.title = "Terminal";
           };
           "Mod+E" = {

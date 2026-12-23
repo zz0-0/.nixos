@@ -6,6 +6,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
+# shellcheck source=scripts/lib.sh
+source "$repo_root/scripts/lib.sh"
+check_untracked_nix
+
 hosts=("$@")
 if [ ${#hosts[@]} -eq 0 ]; then
   hosts=(zz2 zz)

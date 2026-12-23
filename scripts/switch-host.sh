@@ -9,6 +9,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
+# shellcheck source=scripts/lib.sh
+source "$repo_root/scripts/lib.sh"
+check_untracked_nix
+
 assume_yes=false
 if [ "${1:-}" = "--yes" ]; then
   assume_yes=true
@@ -16,6 +20,8 @@ if [ "${1:-}" = "--yes" ]; then
 fi
 host="${1:-zz2}"
 gc_age="${GC_MAX_AGE:-7d}"
+
+check_boot_devices "$host"
 
 ./scripts/build-hosts.sh "$host"
 

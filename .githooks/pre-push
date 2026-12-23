@@ -2,6 +2,11 @@
 # 没有 CI，push 前必须过这一关。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+
+# shellcheck source=scripts/lib.sh
+source scripts/lib.sh
+check_untracked_nix
+
 printf 'pre-push: nix flake check（两台都构建）\n' >&2
 nix flake check
 printf 'pre-push: doc pointers\n' >&2

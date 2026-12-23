@@ -1,4 +1,4 @@
-{ stateVersion, aiBootstrap, ... }:
+{ stateVersion, ... }:
 
 {
   imports = [
@@ -17,15 +17,7 @@
 
     # Shared NixOS baseline
     ../../shared
-
-    aiBootstrap.nixosModules.aiSystemPostgres
   ];
-
-  services.aiSystemPostgres = {
-    enable = true;
-    database = "ai_system";
-    databaseUser = "zz";
-  };
 
   # Niri reports the same panel ID on both eDP-1 and eDP-2. VRR also keeps
   # Intel PSR from delaying the first movement after idle.

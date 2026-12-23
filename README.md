@@ -8,7 +8,7 @@ zz / zz2 两台机器的 NixOS + Home Manager。flake + lock 钉住全部输入�
 ./scripts/build-hosts.sh [host]   # 快速构建：切换前用
 ./scripts/switch-host.sh [host]   # 构建 → 差异 → 确认 → 切换（唯一入口）
 ./scripts/power-triage.sh [秒数]  # 电池上采功耗，归因到进程/显示/中断
-nix flake check                    # 完整验证：两台都构建 + statix/deadnix
+nix flake check                    # 完整验证：两台都构建 + statix/deadnix + nixfmt 格式检查
 ```
 
 `nix flake check` 是**验证**；`build-hosts.sh` 是切换前的**快速构建**。两者都不改动系统。
@@ -45,3 +45,4 @@ nix flake check                    # 完整验证：两台都构建 + statix/dea
 | [docs/power.md](docs/power.md) | 交流/电池切换时的亮度与刷新率 |
 | [docs/performance.md](docs/performance.md) | 调度器、zram、sysctl、电池与启动调优 |
 | [docs/firmware.md](docs/firmware.md) | fwupd |
+| [docs/shell.md](docs/shell.md) | 终端快捷键、fish 缩写与常用命令速查 |

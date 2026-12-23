@@ -4,11 +4,6 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    ai-bootstrap = {
-      url = "path:/home/zz/Project/ai-bootstrap";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     home-manager = {
       url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -69,6 +64,8 @@
         overlays = [ wechatPin ];
       };
 
+      formatterPkg = pkgs.nixfmt-tree;
+
       # niri-unstable with tests disabled (failing tests on some systems with EGL display issues).
       niriPkg = (inputs.niri.lib.internal.make-package-set pkgs).niri-unstable.overrideAttrs (_: {
         doCheck = false;
@@ -116,7 +113,6 @@
           dmsPkg
           # creamlinux
           ;
-        aiBootstrap = inputs.ai-bootstrap;
         inherit (inputs) niri dankMaterialShell;
       };
 
@@ -193,7 +189,8 @@
         }
       );
 
-      # `nix flake check` builds and validates both hosts, and lints the tree.
+      # `nix flake check` builds and validates both hosts, lints the tree, and
+      # checks that the Nix files match the formatter.
       # Home Manager is embedded in each NixOS system, so there is no separate
       # HM output.
       checks.x86_64-linux =
@@ -218,6 +215,21 @@
                 deadnix --fail .
                 touch $out
               '';
+
+          format =
+            pkgs.runCommand "format-check"
+              {
+                nativeBuildInputs = [ formatterPkg ];
+              }
+              ''
+                # treefmt rewrites files in place and fails if anything changed,
+                # so work on a writable copy of the flake source.
+                cp -r ${./.} source
+                chmod -R u+w source
+                cd source
+                treefmt --ci --walk filesystem --tree-root .
+                touch $out
+              '';
         };
 
       devShells.x86_64-linux.default = pkgs.mkShell {
@@ -238,6 +250,6 @@
         '';
       };
 
-      formatter.x86_64-linux = pkgs.nixfmt-tree;
+      formatter.x86_64-linux = formatterPkg;
     };
 }

@@ -31,6 +31,12 @@
     evince
     pciutils
 
+    # Shell & CLI
+    bat
+    eza
+    fd
+    ripgrep
+
     # Image, Video & Audio Applications
     bluez
     kdePackages.kamoso
